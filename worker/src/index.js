@@ -379,7 +379,13 @@ async function handleApi(req, env, url) {
     const color = COLOR_RE.test(b.color) ? b.color : '#185FA5';
     if (await env.DB.prepare('SELECT 1 FROM projects WHERE name = ?1').bind(name).first()) fail(409, 'A project with this name exists');
     const r = await env.DB.prepare('INSERT INTO projects (name, color) VALUES (?1, ?2)').bind(name, color).run();
-    return json({ id: r.meta.last_row_id });
+    const pid = r.meta.last_row_id;
+    const engIds = Array.isArray(b.engineer_ids) ? [...new Set(b.engineer_ids.map(Number).filter(Number.isInteger))] : [];
+    if (engIds.length) {
+      await env.DB.batch(engIds.map(uid => env.DB.prepare(
+        "INSERT OR IGNORE INTO user_projects (user_id, project_id) SELECT id, ?2 FROM users WHERE id = ?1 AND role = 'engineer'").bind(uid, pid)));
+    }
+    return json({ id: pid });
   }
   m = path.match(/^\/api\/projects\/(\d+)$/);
   if (m && method === 'PATCH') {

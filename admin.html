@@ -75,7 +75,7 @@ input[type=color]{width:44px;height:36px;border:1px solid #dde3ea;border-radius:
   <div id="view"></div>
 </div>
 
-<script src="api.js?v=20261120"></script>
+<script src="api.js?v=20261219"></script>
 <script>
 const $ = id => document.getElementById(id);
 let me = null, users = [], allProjects = [];
@@ -230,13 +230,17 @@ function editUser(el, u){
 
 // ---------- projects ----------
 async function showProjects(){
-  await refreshMe();
+  [users] = await Promise.all([Api.users(), refreshMe()]);
+  const engs = users.filter(u => u.role === 'engineer' && u.active);
   $('view').innerHTML = `
   <div class="section">
     <div class="section-title"><i class="ti ti-plus"></i> مشروع جديد</div>
     <form class="panel" id="add-proj">
       <div class="row2"><label class="f" style="flex:1">اسم المشروع<input id="np-name" required></label>
         <label class="f">اللون<input id="np-color" type="color" value="#2E8B57"></label></div>
+      <div><div class="muted" style="margin-bottom:5px">المهندسين اللي هيظهرلهم المشروع في النموذج</div>
+        ${engs.length ? `<div class="pick">${engs.map(u => `<label><input type="checkbox" name="np-eng" value="${u.id}" checked> ${esc(u.name)}</label>`).join('')}</div>`
+          : '<div class="muted">مفيش مهندسين لسه.</div>'}</div>
       <div class="form-err" id="np-err"></div>
       <button class="btn primary" type="submit" style="justify-content:center;padding:11px"><i class="ti ti-check"></i> إضافة</button>
     </form>
@@ -255,9 +259,11 @@ async function showProjects(){
   $('add-proj').onsubmit = async e => {
     e.preventDefault();
     const name = $('np-name').value.trim();
-    const ok = await confirmDialog({ title: 'إضافة مشروع؟', html: `<b>${esc(name)}</b><br><span class="muted">بعدها اسنده للمهندسين من تبويب المهندسين.</span>`, ok: 'إضافة' });
+    const engineer_ids = picked(e.target, 'np-eng');
+    const names = engs.filter(u => engineer_ids.includes(u.id)).map(u => u.name);
+    const ok = await confirmDialog({ title: 'إضافة مشروع؟', html: `<b>${esc(name)}</b><br><span class="muted">${names.length ? 'هيظهر في النموذج لـ: ' + esc(names.join('، ')) : 'مش مسند لأي مهندس، فمش هيظهر في النموذج.'}</span>`, ok: 'إضافة' });
     if(!ok) return;
-    try{ await Api.createProject({ name, color: $('np-color').value }); toast('✓ اتضاف المشروع'); showProjects(); }
+    try{ await Api.createProject({ name, color: $('np-color').value, engineer_ids }); toast('✓ اتضاف المشروع'); showProjects(); }
     catch(err){ $('np-err').textContent = err.message; }
   };
   $('view').querySelectorAll('.item[data-id]').forEach(el => {

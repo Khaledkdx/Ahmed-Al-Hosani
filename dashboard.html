@@ -60,6 +60,9 @@ body{font-family:system-ui,-apple-system,sans-serif;background:#f0f4f8;min-heigh
 .row .num{font-weight:600;white-space:nowrap}
 .row .sub{color:#999;font-size:11.5px;white-space:nowrap}
 .sub-title{font-size:11px;font-weight:600;color:#999;margin:.6rem 0 .1rem}
+.xl-btn{margin-left:auto;border:1px solid #0F6E56;background:#fff;color:#0F6E56;border-radius:8px;padding:5px 10px;font-size:12px;font-weight:700;cursor:pointer;font-family:inherit;display:inline-flex;align-items:center;gap:4px;text-transform:none;letter-spacing:0}
+.xl-btn:hover{background:#E6F5F0}
+.xl-btn:disabled{opacity:.5;cursor:default}
 
 .op{display:flex;gap:10px;padding:10px 0;border-top:1px solid #edf1f5}
 .op:first-of-type{border-top:none}
@@ -111,13 +114,14 @@ body{font-family:system-ui,-apple-system,sans-serif;background:#f0f4f8;min-heigh
   </div>
 
   <div class="section">
-    <div class="section-title"><i class="ti ti-chart-bar"></i> Month Summary</div>
+    <div class="section-title"><i class="ti ti-chart-bar"></i> Month Summary
+      <button type="button" class="xl-btn" id="xl-btn"><i class="ti ti-file-spreadsheet"></i> Excel</button></div>
     <div id="summary"></div>
   </div>
 </div>
 <div class="lightbox" id="lightbox"><img alt=""></div>
 
-<script src="api.js?v=20261120"></script>
+<script src="api.js?v=20261219"></script>
 <script>
 const now = new Date();
 let me = null;
@@ -261,6 +265,40 @@ $('day-list').addEventListener('click', async e => {
   renderAll();
 });
 $('lightbox').addEventListener('click', () => $('lightbox').classList.remove('show'));
+
+// ---------- Excel export of what is on screen (month + current filters) ----------
+function loadScript(src){
+  return new Promise((res, rej) => { const s = document.createElement('script'); s.src = src; s.onload = res; s.onerror = rej; document.head.appendChild(s); });
+}
+function exportRows(){
+  const ops = visible().slice().sort((a, b) => a.created_at < b.created_at ? -1 : 1);
+  const rows = [['Date', 'Time', 'Engineer', 'Project', 'Stage', 'Type', 'Amount (AED)', 'Amount entered by']];
+  ops.forEach(o => rows.push([o.date, new Date(o.created_at).toLocaleTimeString('en-GB', {hour:'2-digit', minute:'2-digit'}),
+    o.engineer, o.project, o.stage.join(', '), o.type.join(', '), o.amount, o.amount_source === 'ai' ? 'AI' : 'Manual']));
+  rows.push([]); rows.push(['', '', '', '', '', 'Total', sum(ops), '']);
+  return rows;
+}
+function downloadBlob(blob, name){
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name;
+  document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+}
+$('xl-btn').addEventListener('click', async () => {
+  if(!visible().length){ toast('مفيش عمليات للتصدير في الشهر ده'); return; }
+  const btn = $('xl-btn'); btn.disabled = true;
+  const rows = exportRows(), name = 'SABCO-' + ymKey();
+  try{
+    if(!window.XLSX) await loadScript('https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js');
+    const ws = XLSX.utils.aoa_to_sheet(rows);
+    ws['!cols'] = [12, 8, 20, 26, 40, 26, 14, 16].map(wch => ({ wch }));
+    const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, ymKey());
+    downloadBlob(new Blob([XLSX.write(wb, { bookType: 'xlsx', type: 'array' })], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), name + '.xlsx');
+  } catch(e){
+    // Excel library unreachable: fall back to CSV, which Excel also opens
+    const csv = rows.map(r => r.map(c => '"' + String(c ?? '').replace(/"/g, '""') + '"').join(',')).join('\r\n');
+    downloadBlob(new Blob(['\ufeff' + csv], { type: 'text/csv;charset=utf-8' }), name + '.csv');
+  }
+  btn.disabled = false;
+});
 
 function renderAll(){
   if(selDay && !visible().some(o => o.date === selDay)) selDay = null;

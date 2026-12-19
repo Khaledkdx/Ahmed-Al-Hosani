@@ -83,6 +83,8 @@ body{font-family:system-ui,-apple-system,sans-serif;background:#f0f4f8;min-heigh
 .pick-list button:hover{background:#E6F1FB;border-color:#378ADD}
 .load-err{background:#fbeaea;border:1px solid #f0b8b8;color:#8a1f1f;border-radius:10px;padding:10px 12px;font-size:13px;margin-bottom:.9rem;display:none}
 .sum .big{font-size:16px;font-weight:700;color:#0F6E56}
+.wa-prev-label{font-size:12px;font-weight:600;color:#666;margin:12px 0 5px}
+.wa-prev{background:#E7FFDB;border:1px solid #c9ecb8;border-radius:10px 10px 2px 10px;padding:9px 11px;font-size:12.5px;line-height:1.5;color:#111;white-space:pre-wrap;overflow-wrap:anywhere;max-height:230px;overflow:auto}
 </style>
 </head>
 <body>
@@ -155,7 +157,7 @@ body{font-family:system-ui,-apple-system,sans-serif;background:#f0f4f8;min-heigh
   <div class="saved-note" id="saved-note" role="status"></div>
 </div>
 
-<script src="api.js?v=20261120"></script>
+<script src="api.js?v=20261219"></script>
 <script>
 const $ = id => document.getElementById(id);
 let me = null;
@@ -303,6 +305,11 @@ async function saveOp(op, file){
   }
 }
 
+// Renders the WhatsApp text the way WhatsApp shows it (*bold*, _italic_)
+function waPreviewHtml(text){
+  return esc(text).replace(/\*([^*\n]+)\*/g, '<b>$1</b>').replace(/_([^_\n]+)_/g, '<i>$1</i>');
+}
+
 $('wa-btn').addEventListener('click', async () => {
   if(!imgFile || !validate()) return;
   const now = new Date();
@@ -320,7 +327,9 @@ $('wa-btn').addEventListener('click', async () => {
     html: `<div class="sum"><img src="${imgObjectUrl}" alt="">
       <dl><dt>Project</dt><dd>${esc(p.name)}</dd><dt>Stage</dt><dd>${esc(stage.join(', ') || '—')}</dd>
       <dt>Type</dt><dd>${esc(type.join(', ') || '—')}</dd><dt>Amount</dt><dd class="big">${fmtAmount(amount)} AED</dd></dl></div>
-      <p style="margin-top:10px;font-size:12.5px;color:#666">هيتفتح واتساب للإرسال، والعملية هتتحفظ في الداشبورد.</p>`,
+      <div class="wa-prev-label">الرسالة هتتبعت على واتساب بالشكل ده:</div>
+      <div class="wa-prev">${waPreviewHtml(text)}</div>
+      <p style="margin-top:10px;font-size:12.5px;color:#666">راجع البيانات. بعد التأكيد هيتفتح واتساب، والعملية هتتحفظ في الداشبورد.</p>`,
     ok: 'تأكيد وإرسال', tone: 'wa',
     onConfirm: () => { openShare(text); saveOp(op, file); },
   });
