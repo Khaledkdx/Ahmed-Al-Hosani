@@ -78,9 +78,6 @@ body{font-family:system-ui,-apple-system,sans-serif;background:#f0f4f8;min-heigh
 .sum dt{color:#999;font-weight:600}
 .sum dd{color:#1a1a2e;overflow-wrap:anywhere}
 .fixed-badge .who-change{margin-left:auto;border:1px solid #b8d4f0;background:#fff;color:#185FA5;border-radius:8px;padding:4px 9px;font-size:12px;font-weight:600;cursor:pointer;font-family:inherit}
-.pick-list{display:flex;flex-direction:column;gap:8px;margin-top:4px}
-.pick-list button{padding:13px 14px;border:1px solid #dde3ea;border-radius:10px;background:#fafbfc;font-size:15px;font-weight:600;color:#1a1a2e;text-align:left;cursor:pointer;font-family:inherit;display:flex;align-items:center;gap:8px}
-.pick-list button:hover{background:#E6F1FB;border-color:#378ADD}
 .load-err{background:#fbeaea;border:1px solid #f0b8b8;color:#8a1f1f;border-radius:10px;padding:10px 12px;font-size:13px;margin-bottom:.9rem;display:none}
 .sum .big{font-size:16px;font-weight:700;color:#0F6E56}
 .wa-prev-label{font-size:12px;font-weight:600;color:#666;margin:12px 0 5px}
@@ -157,7 +154,7 @@ body{font-family:system-ui,-apple-system,sans-serif;background:#f0f4f8;min-heigh
   <div class="saved-note" id="saved-note" role="status"></div>
 </div>
 
-<script src="api.js?v=20261219"></script>
+<script src="api.js?v=20261220"></script>
 <script>
 const $ = id => document.getElementById(id);
 let me = null;
@@ -351,10 +348,7 @@ $('pending-retry').addEventListener('click', flushPending);
 window.addEventListener('online', flushPending);
 
 // ---------- start: no sign-in; the engineer picks their name once ----------
-const ENG_KEY = 'sabco_engineer_id';
 let config = null;
-const savedEngineer = () => { try { return Number(localStorage.getItem(ENG_KEY)) || null; } catch(e) { return null; } };
-const saveEngineer = id => { try { localStorage.setItem(ENG_KEY, String(id)); } catch(e) {} };
 
 function applyEngineer(eng){
   me = {
@@ -367,36 +361,20 @@ function applyEngineer(eng){
   renderOptions();
 }
 
-function pickEngineer(){
-  return new Promise(resolve => {
-    const wrap = document.createElement('div');
-    wrap.className = 'ui-modal';
-    wrap.innerHTML = `<div class="ui-box" role="dialog" aria-modal="true" aria-labelledby="pick-title">
-      <h3 id="pick-title">اختار اسمك</h3>
-      <div class="ui-body">هتختاره مرة واحدة، والموبايل هيفتكره.</div>
-      <div class="pick-list">${config.engineers.length
-        ? config.engineers.map(e => `<button type="button" data-id="${e.id}">👷 ${esc(e.name)}</button>`).join('')
-        : '<div class="empty-note">مفيش مهندسين لسه. الأدمن يضيفهم من صفحة الإدارة.</div>'}</div></div>`;
-    document.body.appendChild(wrap);
-    wrap.addEventListener('click', e => {
-      const b = e.target.closest('button[data-id]'); if(!b) return;
-      const eng = config.engineers.find(x => x.id === Number(b.dataset.id));
-      saveEngineer(eng.id); wrap.remove(); resolve(eng);
-    });
-  });
-}
+const pickEngineer = () => EngineerChoice.pick(config.engineers);
 
 $('who-change').addEventListener('click', async () => { applyEngineer(await pickEngineer()); });
 
 (async () => {
-  $('userbar').innerHTML = '<a class="pill-link" href="dashboard.html"><i class="ti ti-calendar-stats"></i> Dashboard</a>';
+  $('userbar').innerHTML = '<a class="pill-link" href="store.html"><i class="ti ti-building-warehouse"></i> المخزن</a>' +
+    '<a class="pill-link" href="dashboard.html"><i class="ti ti-calendar-stats"></i> Dashboard</a>';
   try { config = await Api.publicConfig(); }
   catch(e){
     $('load-err').style.display = 'block';
     $('load-err').textContent = 'مقدرتش أحمّل البيانات: ' + e.message + '. اتأكد من النت وافتح الصفحة تاني.';
     return;
   }
-  const eng = config.engineers.find(x => x.id === savedEngineer()) || await pickEngineer();
+  const eng = config.engineers.find(x => x.id === EngineerChoice.get()) || await pickEngineer();
   applyEngineer(eng);
   updatePending();
   flushPending();

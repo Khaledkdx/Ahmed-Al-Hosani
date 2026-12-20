@@ -1,5 +1,6 @@
 import Anthropic from '@anthropic-ai/sdk';
 import { hashPassword, verifyPassword, randomToken, sha256Hex } from './crypto.js';
+import { storeRoutes } from './store.js';
 
 const SESSION_DAYS = 30;
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -251,6 +252,8 @@ async function updateUser(env, admin, id, b) {
   }
 }
 
+const store = storeRoutes({ fail, json, str, body, requireAdmin });
+
 // ---------- router ----------
 
 async function handleApi(req, env, url) {
@@ -288,6 +291,11 @@ async function handleApi(req, env, url) {
       projects, stages: stages.map(s => s.name),
       engineers: engs.map(e => ({ ...e, project_ids: links.filter(l => l.user_id === e.id && activeIds.has(l.project_id)).map(l => l.project_id) })),
     });
+  }
+  if (path.startsWith('/api/public/store')) {
+    const res = await store.publicRoute(req, env, url, path, method);
+    if (res) return res;
+    fail(404, 'Not found');
   }
   if (path.startsWith('/api/public/') && method === 'POST') {
     const b = await body(req);
@@ -340,6 +348,7 @@ async function handleApi(req, env, url) {
     if (user.role === 'admin') {
       const { results } = await env.DB.prepare("SELECT id, name FROM users WHERE role = 'engineer' OR id = ?1 ORDER BY name").bind(user.id).all();
       body.engineers = results;
+      body.store_pending = await store.pendingCount(env);
     }
     return json(body);
   }
@@ -364,6 +373,8 @@ async function handleApi(req, env, url) {
     await env.DB.prepare('DELETE FROM ops WHERE id = ?1').bind(decodeURIComponent(m[1])).run();
     return json({ ok: true });
   }
+
+  if (path.startsWith('/api/store')) return await store.adminRoute(req, env, url, path, method, user);
 
   // users (admin)
   if (path === '/api/users' && method === 'GET') { requireAdmin(user); return json({ users: await listUsers(env) }); }

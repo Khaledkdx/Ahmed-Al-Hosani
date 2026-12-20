@@ -72,6 +72,19 @@ const Api = (() => {
     publicConfig: () => call('/api/public/config'),
     publicExtract: (engineerId, imageB64) => post('/api/public/extract', { engineer_id: engineerId, image: imageB64 }),
     publicSaveOp: op => post('/api/public/ops', op),
+    // store (inventory)
+    publicStore: () => call('/api/public/store'),
+    publicStoreRequests: engineerId => call('/api/public/store/requests?engineer_id=' + engineerId).then(r => r.requests),
+    publicStoreRequest: r => post('/api/public/store/requests', r),
+    store: () => call('/api/store'),
+    storeMove: mv => post('/api/store/moves', mv),
+    storeMoves: month => call('/api/store/moves?month=' + month).then(r => r.moves),
+    storeApprove: id => post('/api/store/requests/' + id + '/approve', {}),
+    storeReject: (id, reason) => post('/api/store/requests/' + id + '/reject', { reason }),
+    storeAddCategory: name => post('/api/store/categories', { name }),
+    storeUpdateCategory: (id, c) => patch('/api/store/categories/' + id, c),
+    storeAddItem: it => post('/api/store/items', it),
+    storeUpdateItem: (id, it) => patch('/api/store/items/' + id, it),
     saveOp: op => post('/api/ops', op),
     ops: params => call('/api/ops?' + new URLSearchParams(params)).then(r => r.ops),
     removeOp: id => call('/api/ops/' + encodeURIComponent(id), { method: 'DELETE' }),
@@ -147,6 +160,16 @@ function resizeImage(file, max, quality) {
 .pill-link{display:inline-flex;align-items:center;gap:5px;font-size:12.5px;font-weight:600;color:#185FA5;background:#fff;border:1px solid #dde3ea;border-radius:20px;padding:5px 12px;text-decoration:none;cursor:pointer;font-family:inherit}
 .pill-link:hover{background:#E6F1FB}
 .pill-link.quiet{color:#666}
+.pill-link .count{background:#c0392b;color:#fff;border-radius:10px;font-size:10.5px;padding:0 6px;line-height:16px}
+.pick-list{display:flex;flex-direction:column;gap:8px;margin-top:4px}
+.pick-list button{padding:13px 14px;border:1px solid #dde3ea;border-radius:10px;background:#fafbfc;font-size:15px;font-weight:600;color:#1a1a2e;text-align:left;cursor:pointer;font-family:inherit;display:flex;align-items:center;gap:8px}
+.pick-list button:hover{background:#E6F1FB;border-color:#378ADD}
+.ui-form{display:flex;flex-direction:column;gap:.7rem}
+.ui-form label{font-size:12px;font-weight:600;color:#555;display:flex;flex-direction:column;gap:5px}
+.ui-form input,.ui-form select,.ui-form textarea{padding:10px 11px;border:1px solid #dde3ea;border-radius:8px;font-size:15px;background:#fafbfc;color:#1a1a2e;font-family:inherit;width:100%;min-width:0}
+.ui-form input:focus,.ui-form select:focus,.ui-form textarea:focus{outline:none;border-color:#378ADD}
+.ui-form .err{font-size:12.5px;color:#c0392b;min-height:0}
+.ui-form .hint{font-size:12px;color:#888;font-weight:400}
 `;
   const s = document.createElement('style'); s.textContent = css; document.head.appendChild(s);
 })();
@@ -179,9 +202,86 @@ function confirmDialog({ title, html = '', ok = 'Confirm', cancel = 'إلغاء'
   });
 }
 
+// A dialog with a form. onSubmit(form) may return/throw an error message to keep it open.
+function formDialog({ title, html, ok = 'حفظ', cancel = 'إلغاء', tone = '', onSubmit }) {
+  return new Promise(resolve => {
+    const wrap = document.createElement('div');
+    wrap.className = 'ui-modal';
+    wrap.innerHTML = `<div class="ui-box" role="dialog" aria-modal="true" aria-labelledby="ui-ftitle">
+      <h3 id="ui-ftitle">${esc(title)}</h3><form class="ui-form" novalidate>${html}<div class="err" role="alert"></div>
+      <div class="ui-actions"><button type="button" class="cancel">${esc(cancel)}</button>
+      <button type="submit" class="ok ${tone}">${esc(ok)}</button></div></form></div>`;
+    document.body.appendChild(wrap);
+    const form = wrap.querySelector('form'), err = wrap.querySelector('.err'), okBtn = wrap.querySelector('.ok');
+    const close = v => { wrap.remove(); document.removeEventListener('keydown', onKey); resolve(v); };
+    const onKey = e => { if (e.key === 'Escape') close(false); };
+    document.addEventListener('keydown', onKey);
+    wrap.querySelector('.cancel').onclick = () => close(false);
+    form.addEventListener('submit', async e => {
+      e.preventDefault();
+      err.textContent = ''; okBtn.disabled = true;
+      try {
+        const msg = await onSubmit(form);
+        if (msg) { err.textContent = msg; return; }
+        close(true);
+      } catch (ex) { err.textContent = ex.message || 'حصل خطأ'; }
+      finally { okBtn.disabled = false; }
+    });
+    const first = form.querySelector('input,select,textarea'); if (first) first.focus();
+  });
+}
+
+// The engineer's name, picked once on this phone (shared by the form and the store).
+const EngineerChoice = {
+  KEY: 'sabco_engineer_id',
+  get() { try { return Number(localStorage.getItem(this.KEY)) || null; } catch (e) { return null; } },
+  set(id) { try { localStorage.setItem(this.KEY, String(id)); } catch (e) {} },
+  pick(engineers) {
+    return new Promise(resolve => {
+      const wrap = document.createElement('div');
+      wrap.className = 'ui-modal';
+      wrap.innerHTML = `<div class="ui-box" role="dialog" aria-modal="true" aria-labelledby="pick-title">
+        <h3 id="pick-title">اختار اسمك</h3>
+        <div class="ui-body">هتختاره مرة واحدة، والموبايل هيفتكره.</div>
+        <div class="pick-list">${engineers.length
+          ? engineers.map(e => `<button type="button" data-id="${e.id}">👷 ${esc(e.name)}</button>`).join('')
+          : '<div style="font-size:12.5px;color:#B4610F">مفيش مهندسين لسه. الأدمن يضيفهم من صفحة الإدارة.</div>'}</div></div>`;
+      document.body.appendChild(wrap);
+      wrap.addEventListener('click', e => {
+        const b = e.target.closest('button[data-id]'); if (!b) return;
+        const eng = engineers.find(x => x.id === Number(b.dataset.id));
+        this.set(eng.id); wrap.remove(); resolve(eng);
+      });
+    });
+  },
+};
+
+// Downloads rows as .xlsx (falls back to CSV when the Excel library cannot load).
+async function exportXlsx(name, sheetName, rows, widths) {
+  const save = (blob, file) => {
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = file;
+    document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  };
+  try {
+    if (!window.XLSX) await new Promise((res, rej) => {
+      const s = document.createElement('script'); s.src = 'https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js';
+      s.onload = res; s.onerror = rej; document.head.appendChild(s);
+    });
+    const ws = XLSX.utils.aoa_to_sheet(rows);
+    if (widths) ws['!cols'] = widths.map(wch => ({ wch }));
+    const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, sheetName.slice(0, 31));
+    save(new Blob([XLSX.write(wb, { bookType: 'xlsx', type: 'array' })], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), name + '.xlsx');
+  } catch (e) {
+    const csv = rows.map(r => r.map(c => '"' + String(c ?? '').replace(/"/g, '""') + '"').join(',')).join('\r\n');
+    save(new Blob(['\ufeff' + csv], { type: 'text/csv;charset=utf-8' }), name + '.csv');
+  }
+}
+
+function fmtQty(n) { return Number(n || 0).toLocaleString('en-US', { maximumFractionDigits: 3 }); }
+
 function renderUserBar(el, me, links) {
   el.innerHTML = `<span class="who">👷 ${esc(me.user.name)}${me.user.role === 'admin' ? ' · Admin' : ''}</span>` +
-    links.map(l => `<a class="pill-link" href="${l.href}"><i class="ti ${l.icon}"></i> ${esc(l.label)}</a>`).join('') +
+    links.map(l => `<a class="pill-link" href="${l.href}"><i class="ti ${l.icon}"></i> ${esc(l.label)}${l.count ? ` <span class="count">${l.count}</span>` : ''}</a>`).join('') +
     `<button class="pill-link quiet" type="button" id="signout-btn"><i class="ti ti-logout"></i> خروج</button>`;
   el.querySelector('#signout-btn').onclick = signOut;
 }

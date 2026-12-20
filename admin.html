@@ -75,7 +75,8 @@ input[type=color]{width:44px;height:36px;border:1px solid #dde3ea;border-radius:
   <div id="view"></div>
 </div>
 
-<script src="api.js?v=20261219"></script>
+<script src="api.js?v=20261220"></script>
+<script src="store-admin.js?v=20261220"></script>
 <script>
 const $ = id => document.getElementById(id);
 let me = null, users = [], allProjects = [];
@@ -91,6 +92,7 @@ const TABS = [
   { id: 'engineers', label: 'المهندسين', icon: 'ti-users', admin: true },
   { id: 'projects', label: 'المشاريع', icon: 'ti-building', admin: true },
   { id: 'stages', label: 'Stages', icon: 'ti-list', admin: false },
+  { id: 'store', label: 'المخزن', icon: 'ti-building-warehouse', admin: true },
 ];
 function allowedTabs(){ return TABS.filter(t => isAdmin() || (!t.admin && me.user.can_edit_stages)); }
 function currentTab(){
@@ -112,6 +114,7 @@ async function show(){
   try{
     if(t === 'engineers') await showEngineers();
     else if(t === 'projects') await showProjects();
+    else if(t === 'store') await showStoreAdmin();
     else await showStages();
   } catch(e){ $('view').innerHTML = `<div class="state" style="color:#c0392b">${esc(e.message)}</div>`; }
 }
@@ -362,6 +365,7 @@ async function showStages(){
   renderUserBar($('userbar'), me, [
     { href: 'index.html', icon: 'ti-plus', label: 'New Report' },
     { href: 'dashboard.html', icon: 'ti-calendar-stats', label: 'Dashboard' },
+    { href: 'store.html', icon: 'ti-building-warehouse', label: 'المخزن' },
   ]);
   if(!isAdmin()) document.querySelector('.header h1').textContent = 'Stages';
   show();

@@ -121,7 +121,7 @@ body{font-family:system-ui,-apple-system,sans-serif;background:#f0f4f8;min-heigh
 </div>
 <div class="lightbox" id="lightbox"><img alt=""></div>
 
-<script src="api.js?v=20261219"></script>
+<script src="api.js?v=20261220"></script>
 <script>
 const now = new Date();
 let me = null;
@@ -330,7 +330,8 @@ $('today-btn').addEventListener('click', () => { const t = new Date(); view = { 
 (async () => {
   me = await requireLogin();
   const links = [{ href: 'index.html', icon: 'ti-plus', label: 'New Report' }];
-  if(isAdmin()) links.push({ href: 'admin.html', icon: 'ti-settings', label: 'الإدارة' });
+  links.push({ href: 'store.html', icon: 'ti-building-warehouse', label: 'المخزن' });
+  if(isAdmin()) links.push({ href: 'admin.html', icon: 'ti-settings', label: 'الإدارة', count: me.store_pending });
   else if(me.user.can_edit_stages) links.push({ href: 'admin.html#stages', icon: 'ti-list', label: 'Stages' });
   renderUserBar($('userbar'), me, links);
   loadMonth();
