@@ -35,6 +35,11 @@ const stTotal = itemId => StoreAdmin.data.stock.filter(s => s.item_id === itemId
 const stWhen = iso => '<span dir="ltr">' + stWhenText(iso) + '</span>';
 const stWhenText = iso => new Date(iso).toLocaleDateString('en-GB', { day: '2-digit', month: 'short' }) + ' ' + new Date(iso).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
 const stMonthKey = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0');
+const stCatIcon = c => storeIconKey(c.name, c.icon);
+const stItemIcon = i => { const c = StoreAdmin.data.categories.find(x => x.id === i.category_id);
+  return i.icon && STORE_ICONS[i.icon] ? i.icon : storeIconKey(i.name, null) !== 'box' ? storeIconKey(i.name, null) : (c ? stCatIcon(c) : 'box'); };
+const stIconField = cur => `<label style="gap:8px">الأيقونة <span class="hint">("تلقائي" بيختارها من الاسم)</span></label>${storeIconPickerHtml(cur)}`;
+const stPickedIcon = f => (f.querySelector('input[name="icon"]:checked') || {}).value || '';
 const ST_TYPES = { supply: 'توريد', consume: 'صرف', adjust: 'تصحيح جرد', transfer: 'نقل' };
 
 async function showStoreAdmin() {
@@ -63,7 +68,7 @@ async function showStoreAdmin() {
         <button class="btn" data-mv="consume"><i class="ti ti-minus"></i> صرف</button>
         <button class="btn" data-mv="transfer"><i class="ti ti-arrows-exchange"></i> نقل</button>
         <button class="btn" data-mv="adjust"><i class="ti ti-adjustments"></i> تصحيح جرد</button>
-        <button class="btn" data-edit><i class="ti ti-edit"></i> تعديل الاسم</button>
+        <button class="btn" data-edit><i class="ti ti-edit"></i> تعديل الاسم والأيقونة</button>
         <button class="btn ${i.active ? 'danger' : ''}" data-toggle>${i.active ? 'إيقاف' : 'تفعيل'}</button>
       </div></div>`;
 
@@ -80,11 +85,11 @@ async function showStoreAdmin() {
         `<option value="${c.id}"${c.id === S.cat ? ' selected' : ''}>${esc(c.name)}${c.active ? '' : ' (موقوف)'} — ${d.items.filter(i => i.category_id === c.id).length} مادة</option>`).join('')}</select>
       <div class="actions" style="margin-bottom:.6rem">
         <button class="btn" id="st-add-item"><i class="ti ti-plus"></i> مادة جديدة</button>
-        <button class="btn" id="st-ren-cat"><i class="ti ti-edit"></i> اسم القسم</button>
+        <button class="btn" id="st-ren-cat"><i class="ti ti-edit"></i> اسم وأيقونة القسم</button>
         <button class="btn ${cat.active ? 'danger' : ''}" id="st-tog-cat">${cat.active ? 'إيقاف القسم' : 'تفعيل القسم'}</button>
       </div>` : ''}
     <div id="st-items">${items.map(i => { const t = stTotal(i.id); return `<div class="st-row${i.active ? '' : ' off'}${i.id === S.item ? ' sel' : ''}" data-id="${i.id}" style="cursor:pointer">
-        <span class="nm">${esc(i.name)}</span><span class="qt${t ? '' : ' zero'}">${fmtQty(t)} ${esc(i.unit)}</span>
+        ${storeIconHtml(stItemIcon(i), 36)}<span class="nm">${esc(i.name)}</span><span class="qt${t ? '' : ' zero'}">${fmtQty(t)} ${esc(i.unit)}</span>
         <i class="ti ${i.id === S.item ? 'ti-chevron-up' : 'ti-chevron-down'}" style="color:#b0bec8"></i></div>${i.id === S.item ? detail(i) : ''}`; }).join('')
       || '<div class="state">مفيش مواد في القسم ده</div>'}</div>
     <div class="actions" style="margin-top:.8rem"><button class="btn" id="st-add-cat"><i class="ti ti-folder-plus"></i> قسم جديد</button></div>
@@ -140,18 +145,18 @@ async function showStoreAdmin() {
     $('st-add-item').onclick = async () => {
       const done = await formDialog({
         title: 'مادة جديدة في: ' + cat.name, ok: 'إضافة',
-        html: `<label>اسم المادة<input name="name" maxlength="100"></label><label>الوحدة<input name="unit" maxlength="20" placeholder="م2، م3، عدد، طن…"></label>`,
+        html: `<label>اسم المادة<input name="name" maxlength="100"></label><label>الوحدة<input name="unit" maxlength="20" placeholder="م2، م3، عدد، طن…"></label>${stIconField('')}`,
         onSubmit: async f => {
           if (!f.name.value.trim() || !f.unit.value.trim()) return 'اكتب اسم المادة والوحدة';
-          await Api.storeAddItem({ category_id: S.cat, name: f.name.value.trim(), unit: f.unit.value.trim() });
+          await Api.storeAddItem({ category_id: S.cat, name: f.name.value.trim(), unit: f.unit.value.trim(), icon: stPickedIcon(f) });
         },
       });
       if (done) { toast('✓ اتضافت المادة'); again(); }
     };
     $('st-ren-cat').onclick = async () => {
       const done = await formDialog({
-        title: 'اسم القسم', html: `<label>الاسم<input name="name" maxlength="80" value="${esc(cat.name)}"></label>`,
-        onSubmit: async f => { if (!f.name.value.trim()) return 'اكتب الاسم'; await Api.storeUpdateCategory(cat.id, { name: f.name.value.trim() }); },
+        title: 'القسم', html: `<label>الاسم<input name="name" maxlength="80" value="${esc(cat.name)}"></label>${stIconField(cat.icon)}`,
+        onSubmit: async f => { if (!f.name.value.trim()) return 'اكتب الاسم'; await Api.storeUpdateCategory(cat.id, { name: f.name.value.trim(), icon: stPickedIcon(f) }); },
       });
       if (done) { toast('✓ اتحفظ'); again(); }
     };
@@ -169,8 +174,8 @@ async function showStoreAdmin() {
   $('st-add-cat').onclick = async () => {
     let name = '';
     const done = await formDialog({
-      title: 'قسم جديد', ok: 'إضافة', html: `<label>اسم القسم<input name="name" maxlength="80" placeholder="مثلاً: حديد التسليح"></label>`,
-      onSubmit: async f => { name = f.name.value.trim(); if (!name) return 'اكتب اسم القسم'; const r = await Api.storeAddCategory(name); S.cat = r.id; S.item = null; },
+      title: 'قسم جديد', ok: 'إضافة', html: `<label>اسم القسم<input name="name" maxlength="80" placeholder="مثلاً: حديد التسليح"></label>${stIconField('')}`,
+      onSubmit: async f => { name = f.name.value.trim(); if (!name) return 'اكتب اسم القسم'; const r = await Api.storeAddCategory(name, stPickedIcon(f)); S.cat = r.id; S.item = null; },
     });
     if (done) { toast('✓ اتضاف القسم'); again(); }
   };
@@ -186,10 +191,10 @@ async function showStoreAdmin() {
     det.querySelector('[data-edit]').onclick = async () => {
       const done = await formDialog({
         title: 'تعديل المادة',
-        html: `<label>الاسم<input name="name" maxlength="100" value="${esc(i.name)}"></label><label>الوحدة<input name="unit" maxlength="20" value="${esc(i.unit)}"></label>`,
+        html: `<label>الاسم<input name="name" maxlength="100" value="${esc(i.name)}"></label><label>الوحدة<input name="unit" maxlength="20" value="${esc(i.unit)}"></label>${stIconField(i.icon)}`,
         onSubmit: async f => {
           if (!f.name.value.trim() || !f.unit.value.trim()) return 'اكتب الاسم والوحدة';
-          await Api.storeUpdateItem(i.id, { name: f.name.value.trim(), unit: f.unit.value.trim() });
+          await Api.storeUpdateItem(i.id, { name: f.name.value.trim(), unit: f.unit.value.trim(), icon: stPickedIcon(f) });
         },
       });
       if (done) { toast('✓ اتحفظ'); again(); }

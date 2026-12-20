@@ -81,7 +81,7 @@ const Api = (() => {
     storeMoves: month => call('/api/store/moves?month=' + month).then(r => r.moves),
     storeApprove: id => post('/api/store/requests/' + id + '/approve', {}),
     storeReject: (id, reason) => post('/api/store/requests/' + id + '/reject', { reason }),
-    storeAddCategory: name => post('/api/store/categories', { name }),
+    storeAddCategory: (name, icon) => post('/api/store/categories', { name, icon }),
     storeUpdateCategory: (id, c) => patch('/api/store/categories/' + id, c),
     storeAddItem: it => post('/api/store/items', it),
     storeUpdateItem: (id, it) => patch('/api/store/items/' + id, it),

@@ -8,6 +8,7 @@ const MAX_PENDING_PER_ENGINEER = 20;
 export function storeRoutes({ fail, json, str, body, requireAdmin }) {
   const now = () => new Date().toISOString();
   const bool = v => (v ? 1 : 0);
+  const icon = v => (typeof v === 'string' && /^[a-z]{2,20}$/.test(v) ? v : null);
 
   function qty(v) {
     const n = Math.round(Number(v) * 1000) / 1000;
@@ -40,8 +41,8 @@ export function storeRoutes({ fail, json, str, body, requireAdmin }) {
   async function catalogue(env, activeOnly) {
     const w = activeOnly ? 'WHERE active = 1' : '';
     const [cats, items, stock] = await env.DB.batch([
-      env.DB.prepare(`SELECT id, name, sort, active FROM store_categories ${w} ORDER BY sort, id`),
-      env.DB.prepare(`SELECT id, category_id, name, unit, active FROM store_items ${w} ORDER BY id`),
+      env.DB.prepare(`SELECT id, name, sort, active, icon FROM store_categories ${w} ORDER BY sort, id`),
+      env.DB.prepare(`SELECT id, category_id, name, unit, active, icon FROM store_items ${w} ORDER BY id`),
       env.DB.prepare('SELECT item_id, location_id, qty FROM store_stock WHERE qty > 0'),
     ]);
     return {
@@ -148,10 +149,10 @@ export function storeRoutes({ fail, json, str, body, requireAdmin }) {
     }
 
     if (path === '/api/store/categories' && method === 'POST') {
-      const name = str((await body(req)).name, 80);
+      const cb = await body(req), name = str(cb.name, 80);
       if (!name) fail(400, 'Category name is required');
       if (await env.DB.prepare('SELECT 1 FROM store_categories WHERE name = ?1').bind(name).first()) fail(409, 'This category already exists');
-      const r = await env.DB.prepare('INSERT INTO store_categories (name, sort) VALUES (?1, (SELECT COALESCE(MAX(sort), 0) + 1 FROM store_categories))').bind(name).run();
+      const r = await env.DB.prepare('INSERT INTO store_categories (name, sort, icon) VALUES (?1, (SELECT COALESCE(MAX(sort), 0) + 1 FROM store_categories), ?2)').bind(name, icon(cb.icon)).run();
       return json({ id: r.meta.last_row_id });
     }
     m = path.match(/^\/api\/store\/categories\/(\d+)$/);
@@ -160,6 +161,7 @@ export function storeRoutes({ fail, json, str, body, requireAdmin }) {
       const set = (c, v) => { args.push(v); sets.push(`${c} = ?${args.length}`); };
       if (b.name !== undefined) { const n = str(b.name, 80); if (!n) fail(400, 'Category name is required'); set('name', n); }
       if (b.active !== undefined) set('active', bool(b.active));
+      if (b.icon !== undefined) set('icon', icon(b.icon));
       if (sets.length) {
         args.push(Number(m[1]));
         try { await env.DB.prepare(`UPDATE store_categories SET ${sets.join(', ')} WHERE id = ?${args.length}`).bind(...args).run(); }
@@ -174,7 +176,7 @@ export function storeRoutes({ fail, json, str, body, requireAdmin }) {
       const cat = await env.DB.prepare('SELECT id FROM store_categories WHERE id = ?1').bind(Number(b.category_id) || 0).first();
       if (!cat) fail(400, 'Category not found');
       try {
-        const r = await env.DB.prepare('INSERT INTO store_items (category_id, name, unit) VALUES (?1, ?2, ?3)').bind(cat.id, name, unit).run();
+        const r = await env.DB.prepare('INSERT INTO store_items (category_id, name, unit, icon) VALUES (?1, ?2, ?3, ?4)').bind(cat.id, name, unit, icon(b.icon)).run();
         return json({ id: r.meta.last_row_id });
       } catch (e) { if (String(e).includes('UNIQUE')) fail(409, 'This material already exists in this category'); throw e; }
     }
@@ -185,6 +187,7 @@ export function storeRoutes({ fail, json, str, body, requireAdmin }) {
       if (b.name !== undefined) { const n = str(b.name, 100); if (!n) fail(400, 'Material name is required'); set('name', n); }
       if (b.unit !== undefined) { const u = str(b.unit, 20); if (!u) fail(400, 'Unit is required'); set('unit', u); }
       if (b.active !== undefined) set('active', bool(b.active));
+      if (b.icon !== undefined) set('icon', icon(b.icon));
       if (sets.length) {
         args.push(Number(m[1]));
         try { await env.DB.prepare(`UPDATE store_items SET ${sets.join(', ')} WHERE id = ?${args.length}`).bind(...args).run(); }

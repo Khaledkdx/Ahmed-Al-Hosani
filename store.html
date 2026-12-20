@@ -39,7 +39,7 @@ a.row:hover{background:#f6f9fc}
 .row .chev{color:#b0bec8;font-size:16px}
 .dot{width:9px;height:9px;border-radius:50%;flex-shrink:0;display:inline-block}
 
-.item-head{background:#fff;border:1px solid #e8edf2;border-radius:12px;padding:14px;margin-bottom:.8rem}
+.item-head{background:#fff;border:1px solid #e8edf2;border-radius:12px;padding:14px;margin-bottom:.8rem;display:flex;align-items:center;gap:12px}
 .item-head h2{font-size:17px;font-weight:600;overflow-wrap:anywhere}
 .item-head .tot{margin-top:6px;font-size:13px;color:#666}
 .item-head .tot b{font-size:20px;color:#0F6E56;font-variant-numeric:tabular-nums}
@@ -77,7 +77,8 @@ a.row:hover{background:#f6f9fc}
   <div id="view"><div class="state">جاري التحميل…</div></div>
 </div>
 
-<script src="api.js?v=20261220"></script>
+<script src="api.js?v=20261221"></script>
+<script src="store-icons.js?v=20261221"></script>
 <script>
 const $ = id => document.getElementById(id);
 let data = null, engineers = [], engineer = null, myRequests = [];
@@ -87,13 +88,16 @@ const loc = id => data.locations.find(l => l.id === id) || { id, name: 'مكان
 const stockOf = (itemId, locId) => (data.stock.find(s => s.item_id === itemId && s.location_id === locId) || {}).qty || 0;
 const totalOf = itemId => data.stock.filter(s => s.item_id === itemId).reduce((t, s) => t + s.qty, 0);
 const itemsOf = catId => data.items.filter(i => i.category_id === catId);
+const catOf = i => data.categories.find(c => c.id === i.category_id);
+const catIcon = c => storeIconKey(c.name, c.icon);
+const itemIcon = i => { const c = catOf(i); return i.icon && STORE_ICONS[i.icon] ? i.icon : storeIconKey(i.name, null) !== 'box' ? storeIconKey(i.name, null) : (c ? catIcon(c) : 'box'); };
 const STATUS = { pending: 'مستني الموافقة', approved: 'اتوافق عليه', rejected: 'اترفض' };
 const when = iso => '<span dir="ltr">' + new Date(iso).toLocaleDateString('en-GB', { day: '2-digit', month: 'short' }) + ' ' + new Date(iso).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) + '</span>';
 
 function itemRow(i, withCat){
   const t = totalOf(i.id);
   const cat = withCat ? data.categories.find(c => c.id === i.category_id) : null;
-  return `<a class="row" href="#i-${i.id}"><span class="name">${esc(i.name)}${cat ? `<br><span class="sub">${esc(cat.name)}</span>` : ''}</span>
+  return `<a class="row" href="#i-${i.id}">${storeIconHtml(itemIcon(i), 42)}<span class="name">${esc(i.name)}${cat ? `<br><span class="sub">${esc(cat.name)}</span>` : ''}</span>
     <span class="q${t ? '' : ' zero'}">${fmtQty(t)}</span><span class="u">${esc(i.unit)}</span><i class="ti ti-chevron-left chev"></i></a>`;
 }
 
@@ -104,7 +108,7 @@ function viewCategories(){
     (found
       ? (found.length ? `<div class="list">${found.map(i => itemRow(i, true)).join('')}</div>` : '<div class="state">مفيش مادة بالاسم ده</div>')
       : (data.categories.length
-        ? `<div class="cards">${data.categories.map(c => `<a class="card" href="#c-${c.id}"><i class="ti ti-box"></i>
+        ? `<div class="cards">${data.categories.map(c => `<a class="card" href="#c-${c.id}">${storeIconHtml(catIcon(c), 56)}
             <span class="t">${esc(c.name)}</span><span class="n">${itemsOf(c.id).length} مادة</span></a>`).join('')}</div>`
         : '<div class="state">المخزن لسه فاضي</div>'));
   $('search').addEventListener('input', e => {
@@ -117,7 +121,7 @@ function viewCategory(id){
   const c = data.categories.find(x => x.id === id);
   if(!c) return viewCategories();
   const items = itemsOf(id);
-  $('view').innerHTML = `<div class="crumbs"><a class="back" href="#"><i class="ti ti-chevron-right"></i> الأقسام</a><span>${esc(c.name)}</span></div>` +
+  $('view').innerHTML = `<div class="crumbs"><a class="back" href="#"><i class="ti ti-chevron-right"></i> الأقسام</a>${storeIconHtml(catIcon(c), 30)}<span style="font-weight:600;color:#1a1a2e;font-size:14px">${esc(c.name)}</span></div>` +
     (items.length ? `<div class="list">${items.map(i => itemRow(i)).join('')}</div>` : '<div class="state">مفيش مواد في القسم ده</div>');
 }
 
@@ -129,8 +133,8 @@ function viewItem(id){
   const total = totalOf(id);
   $('view').innerHTML =
     `<div class="crumbs"><a class="back" href="#c-${i.category_id}"><i class="ti ti-chevron-right"></i> ${esc(c ? c.name : 'الأقسام')}</a></div>
-     <div class="item-head"><h2>${esc(i.name)}</h2>
-       <div class="tot">الإجمالي في كل الأماكن: <b>${fmtQty(total)}</b> ${esc(i.unit)}</div></div>
+     <div class="item-head">${storeIconHtml(itemIcon(i), 64)}<div style="min-width:0"><h2>${esc(i.name)}</h2>
+       <div class="tot">الإجمالي في كل الأماكن: <b>${fmtQty(total)}</b> ${esc(i.unit)}</div></div></div>
      <div class="sec-title">الكمية في كل مكان</div>
      <div class="list">${data.locations.map(l => { const q = stockOf(id, l.id);
         return `<div class="row"><span class="dot" style="background:${esc(l.color)}"></span><span class="name">${esc(l.name)}</span>
